@@ -1,0 +1,52 @@
+# ============================================================
+# CampusSmart Desktop - Fabbrica automatica dell'MSI (Windows)
+# ============================================================
+
+name: Build MSI CampusSmart Desktop
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:   # permette di avviare la build a mano dalla scheda Actions
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      # 1. Scarica il codice del repository sul server
+      - name: Checkout del codice
+        uses: actions/checkout@v4
+
+      # 2. Installa il JDK 17 (include jpackage, che crea l'installer)
+      - name: Installa JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 3. Installa WiX Toolset e lo aggiunge al PATH
+      #    (jpackage lo usa per generare il file .msi)
+      - name: Installa WiX Toolset
+        shell: powershell
+        run: |
+          choco install wixtoolset --no-progress -y
+          $wix = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset*" | Select-Object -First 1
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $wix.FullName "bin")
+
+      # 4. Installa Gradle 8.9 (con cache automatica delle dipendenze)
+      - name: Installa Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # 5. Compila l'app e crea l'installer MSI
+      - name: Crea installer MSI
+        run: gradle packageMsi --no-daemon
+
+      # 6. Carica l'MSI come Artifact scaricabile
+      - name: Carica Artifact MSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: CampusSmart-Windows-MSI
+          path: build/compose/binaries/main/msi/*.msi
